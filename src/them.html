@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'">
+<title>Them</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="them">
+<main>
+  <h1>The other end of the call</h1>
+  <canvas id="small" width="28" height="16"></canvas>
+  <video id="v" autoplay muted playsinline hidden></video>
+  <h2>Pulse read from this video</h2>
+  <output id="n">--</output>
+  <p id="note">Waiting for the call…</p>
+  <p class="note">This window is a separate process. It gets the compressed WebRTC video and nothing else about your heart, then runs its own SmartSpectra session on it.</p>
+</main>
+<script src="../dist/them.js"></script>
+</body>
+</html>

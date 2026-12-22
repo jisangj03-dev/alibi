@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'">
+<title>You</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="you">
+<main id="consent">
+  <h1>Alibi</h1>
+  <p class="lede">A video call shows your face. It also shows your pulse, as a colour change too small to see. Alibi lets you choose which pulse the call gets.</p>
+  <h2>Before the camera turns on</h2>
+  <ul>
+    <li>Alibi measures <b>your pulse rate</b> and <b>where your face is</b>. Video is processed on this computer.</li>
+    <li>Presage's SmartSpectra SDK does the measuring. It checks your API key online, and measurements may be sent to Presage.</li>
+    <li>Alibi keeps the last 90 seconds of readings in memory for the chart. It writes nothing to disk. Closing the window clears it.</li>
+    <li>Only you should be in frame. Do not point this at someone who has not agreed.</li>
+    <li>This is a privacy demo, not a medical device. Turn it off for a telehealth visit.</li>
+  </ul>
+  <label class="check"><input type="checkbox" id="agree"> I am 18 or older, the face in frame is mine, and I agree to this measurement.</label>
+  <div class="row">
+    <button id="useCam" class="primary" disabled>Turn on my camera</button>
+    <button id="useTest">Use the test face instead</button>
+  </div>
+  <p class="note">The test face is a still photo with a pulse painted on it, so the right answer is known. No camera is used.</p>
+  <p id="keyMissing" class="warn" hidden>No API key found. Put <code>SMARTSPECTRA_API_KEY=…</code> in a file named <code>.env</code> next to <code>main.js</code>, then restart.</p>
+</main>
+
+<main id="live" hidden>
+  <header><h1>Alibi</h1><span id="source"></span><label class="check small"><input type="checkbox" id="blur" checked> Blur faces on screen</label><button id="stop">Stop</button></header>
+  <p id="verdict" role="status" aria-live="polite">Starting the call…</p>
+  <section class="numbers">
+    <div class="real"><h2>Your pulse</h2><output id="real">--</output><p id="realNote">Reading…</p></div>
+    <div class="call"><h2>What the call can read</h2><output id="seen">--</output><p id="seenNote">Connecting…</p></div>
+  </section>
+  <canvas id="chart" role="img" aria-label="Your pulse and the pulse the call reads, last 90 seconds"></canvas>
+  <section class="controls">
+    <fieldset>
+      <legend>Send the call</legend>
+      <label><input type="radio" name="mode" value="raw" checked> My real pulse</label>
+      <label><input type="radio" name="mode" value="erase"> Try to erase it</label>
+      <label><input type="radio" name="mode" value="decoy"> An alibi</label>
+    </fieldset>
+    <div class="alibi">
+      <label for="bpm">Alibi pulse <output id="bpmOut">64</output></label>
+      <input type="range" id="bpm" min="45" max="110" value="64">
+      <button id="hold">Stay at my pulse right now</button>
+    </div>
+    <div class="codec">
+      <label for="codec">Call compression</label>
+      <select id="codec"><option value="VP9">VP9: carries a pulse</option><option value="VP8">VP8: may blur a pulse</option></select>
+    </div>
+    <figure><canvas id="small" width="20" height="11"></canvas><figcaption>What you send</figcaption></figure>
+  </section>
+</main>
+<script src="../dist/you.js"></script>
+</body>
+</html>

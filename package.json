@@ -1,0 +1,16 @@
+{
+  "name": "alibi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Your webcam leaks your heart rate. Alibi gives the call a different one, then proves it with the SmartSpectra SDK.",
+  "main": "main.js",
+  "scripts": {
+    "build": "esbuild src/you.js src/them.js src/pixels.js src/preload.js --bundle --outdir=dist --platform=browser --external:electron --loader:.jpg=dataurl",
+    "start": "npm run build && electron .",
+    "test": "node test/alibi.test.js",
+    "rig": "npm run build && node test/rig.js"
+  },
+  "license": "MIT",
+  "dependencies": { "@smartspectra/node-sdk": "3.5.0" },
+  "devDependencies": { "electron": "43.8.1", "esbuild": "^0.25.0" }
+}
