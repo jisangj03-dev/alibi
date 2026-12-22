@@ -39,7 +39,8 @@ app.whenReady().then(() => {
   if (rig) win.webContents.on('console-message', (e) => fs.appendFileSync(rig.log, JSON.stringify({ console: e.message, who: viewer ? 'them' : 'you' }) + '\n'));
 
   ipcMain.handle('config', () => ({ key: apiKey(), rig }));
-  ipcMain.on('log', (_e, line) => { if (rig) fs.appendFileSync(rig.log, JSON.stringify(line) + '\n'); });
+  const saved = path.join(__dirname, 'readings', `${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jsonl`); // only when the person ticked "save the numbers"
+  ipcMain.on('log', (_e, line) => { if (!rig) fs.mkdirSync(path.dirname(saved), { recursive: true }); fs.appendFileSync(rig?.log || saved, JSON.stringify(line) + '\n'); });
   ipcMain.handle('shot', async () => { if (rig) fs.writeFileSync(`${rig.log}.${Date.now()}.png`, (await win.webContents.capturePage()).toPNG()); });
   if (rig?.record) { // {dir, fps}: saves only this app's own window, never the desktop
     fs.mkdirSync(rig.record.dir, { recursive: true });

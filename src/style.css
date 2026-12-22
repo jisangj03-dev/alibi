@@ -22,7 +22,8 @@ header { display: flex; align-items: center; gap: 18px; } header #source { color
 #verdict { font: 400 25px/1.25 Georgia, serif; min-height: 2.5em; }
 .numbers { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--line); }
 .numbers > div { padding: 14px 0; } .numbers .call { border-left: 1px solid var(--line); padding-left: 24px; }
-.numbers output { font: 500 104px/1 Georgia, serif; display: block; } .numbers p { color: var(--mute); font-size: 14px; }
+.numbers output { font: 500 104px/1 Georgia, serif; font-variant-numeric: lining-nums; display: block; margin-bottom: 10px; }
+#results { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; } #results caption { text-align: left; color: var(--mute); font-size: 14px; } #results th, #results td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; } .numbers p { color: var(--mute); font-size: 14px; }
 .real output, .real h2 { color: var(--real); } .call output, .call h2 { color: var(--call); }
 #chart { width: 100%; flex: 1; min-height: 130px; }
 .controls { display: grid; grid-template-columns: auto 1fr auto 170px; gap: 28px; align-items: start; }

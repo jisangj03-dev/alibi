@@ -1,8 +1,9 @@
-const { read } = require('./reader');
+const { read } = require('./reader'), { STEPS, summary } = require('./check');
 const testFace = require('./test-face.jpg');
 const $ = (id) => document.getElementById(id);
 const W = 640, H = 360, WINDOW = 90, FRESH = 6000, TRUST = 50;
-const now = () => performance.now();
+const now = () => performance.now(), wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
+let guide = ''; // what the four-minute check is asking for right now
 
 const filter = { mode: 'raw', bpm: 64 }, pixels = new Worker('../dist/pixels.js'); // what the worker was told
 const real = [], seen = []; // {t, v, c}
@@ -14,7 +15,7 @@ async function camera() {
   $('source').textContent = 'Camera on'; return s;
 }
 // A still photo with a known pulse painted on it. The worker paints it.
-async function test({ bpm = 88, amp = 0.008, sway = 0, noise = 0 } = {}) {
+async function test({ bpm = 72, amp = 0.008, sway = 0, noise = 0 } = {}) {
   const img = new Image(); img.src = testFace; await img.decode(); const photo = await createImageBitmap(img);
   const gen = new MediaStreamTrackGenerator({ kind: 'video' });
   pixels.postMessage({ t: 'test', photo, writable: gen.writable, bpm, amp, sway, noise }, [photo, gen.writable]);
@@ -74,16 +75,19 @@ async function start(source) {
   if (cfg.rig?.probe) { pixels.postMessage({ t: 'probe' }); setInterval(() => pixels.postMessage({ t: 'box', box: cfg.rig.probe }), 200); return; }
   await read({ key: cfg.key, stream: input, face: true, onFace: (p) => onFace(p, W / size.w, H / size.h), onPulse: (v, c) => push(real, v, c, 'you'), onHint: (code, h) => { if (code) warned = { text: h, at: now() }; realNote = code ? h || 'No reading' : 'Reading…'; hint('you', `${code} ${h}`); }, onError: (e) => { realNote = e; hint('you', e); } });
 }
-const hint = (who, text) => { if (cfg.rig) alibi.log({ who, hint: text, t: +(now() / 1000).toFixed(1) }); };
-function push(list, v, c, who) { list.push({ t: now(), v, c }); while (list[0].t < now() - WINDOW * 1000) list.shift(); if (cfg.rig) alibi.log({ who, t: +(now() / 1000).toFixed(1), v: +v.toFixed(1), c: Math.round(c), mode: filter.mode, bpm: filter.bpm, box: box?.map(Math.round) }); }
+const saving = () => cfg.rig || $('save').checked;
+const hint = (who, text) => { if (saving()) alibi.log({ who, hint: text, t: +(now() / 1000).toFixed(1) }); };
+function push(list, v, c, who) { list.push({ t: now(), v, c }); while (list[0].t < now() - WINDOW * 1000) list.shift(); if (saving()) alibi.log({ who, t: +(now() / 1000).toFixed(1), v: +v.toFixed(1), c: Math.round(c), mode: filter.mode, bpm: filter.bpm, box: box?.map(Math.round) }); }
 
 // ---- what you see
 const fresh = (l) => { const p = l[l.length - 1]; return p && now() - p.t < FRESH ? p : null; };
 function setMode(mode, bpm = filter.bpm) {
   filter.mode = mode; filter.bpm = bpm; changedAt = now(); pixels.postMessage({ t: 'mode', mode, set: { mode, bpm, ...cfg.rig?.filter } });
   document.querySelector(`[name=mode][value=${mode}]`).checked = true; $('bpm').value = bpm; $('bpmOut').textContent = bpm;
+  if (saving() && !cfg.rig) alibi.log({ t: +(now() / 1000).toFixed(1), filter: mode, bpm, codec: $('codec').value });
 }
 function verdict(r, s) {
+  if (guide) return guide;
   if (!s || s.c < TRUST) return r ? 'The other end has no steady reading right now. That does not mean your pulse is hidden.' : 'Hold still for a moment. The first reading takes a few seconds.';
   const R = r && Math.round(r.v), S = Math.round(s.v);
   if (now() - changedAt < 14000) return 'Switching. The reader averages the last 12 seconds, so give it a moment.';
@@ -114,8 +118,39 @@ const sendBlur = () => { pixels.postMessage({ t: 'preview', width: $('blur').che
 $('agree').onchange = () => { $('useCam').disabled = !$('agree').checked || !cfg?.key; };
 const go = (src) => start(src).catch((e) => { $('verdict').textContent = `Could not start: ${e.message}`; });
 const begin = (src) => { if ($('covered').checked) setMode('decoy'); go(src); }; // covered from the first frame
-$('useCam').onclick = () => begin(camera());
-$('useTest').onclick = () => begin(test());
+$('useCam').onclick = () => { $('check').hidden = false; begin(camera()); };
+$('useTest').onclick = () => { $('climb').hidden = false; go(test()); }; // a photo has nothing to protect, so it starts uncovered
+
+// The test face's heart. ramp: seconds it takes to get there.
+let beat = 72;
+async function paint(to, ramp = 0) {
+  const from = beat;
+  for (let i = 1; i <= Math.max(1, ramp); i++) {
+    beat = ramp ? from + (to - from) * i / ramp : to; pixels.postMessage({ t: 'plant', bpm: beat });
+    if (saving()) alibi.log({ t: +(now() / 1000).toFixed(1), planted: +beat.toFixed(1) });
+    $('source').textContent = `Test face: a still photo with ${Math.round(beat)} beats per minute painted on`; if (ramp) await wait(1);
+  }
+}
+$('climb').onclick = async () => {
+  const up = beat < 90; $('climb').disabled = true; await paint(up ? 95 : 72, 40);
+  $('climb').textContent = up ? 'Slow this heart to 72' : 'Speed this heart up to 95'; $('climb').disabled = false;
+};
+
+// A guided check on the person in the chair. Each row uses the last 15 seconds of its step.
+async function check(scale = 1) {
+  $('check').disabled = true; $('results').hidden = false; $('results').tBodies[0].replaceChildren();
+  for (const s of STEPS) {
+    if (s.mode === 'hold') { $('hold').click(); if (filter.mode !== 'decoy') setMode('decoy'); } else if (s.mode) setMode(s.mode);
+    if (saving()) alibi.log({ t: +(now() / 1000).toFixed(1), check: s.name });
+    for (let left = Math.ceil(s.s * scale); left > 0; left--) { guide = `${s.say} ${left} s`; await wait(1); }
+    if (s.skip) continue;
+    const from = now() - 15000, r = summary(real.filter((p) => p.t > from), seen.filter((p) => p.t > from), filter), tr = $('results').tBodies[0].insertRow();
+    for (const c of [s.name, r.you, r.call, r.says]) tr.insertCell().textContent = c;
+    if (saving()) alibi.log({ t: +(now() / 1000).toFixed(1), result: s.name, ...r });
+  }
+  guide = ''; $('check').disabled = false;
+}
+$('check').onclick = () => check();
 $('stop').onclick = () => alibi.done();
 $('blur').onchange = sendBlur;
 $('codec').onchange = () => setCodec().catch((e) => { $('verdict').textContent = `Could not switch the codec: ${e.message}`; });
@@ -134,9 +169,8 @@ alibi.config().then(async (c) => {
   if (c.rig.blur === false) $('blur').checked = false;
   if (c.rig.codec) $('codec').value = c.rig.codec;
   go(test(c.rig.face));
-  const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
-  let beat = c.rig.face?.bpm;
-  const paint = async (to, secs = 0) => { const from = beat; for (let i = 1; i <= Math.max(1, secs); i++) { beat = secs ? from + (to - from) * i / secs : to; pixels.postMessage({ t: 'plant', bpm: beat }); alibi.log({ t: +(now() / 1000).toFixed(1), planted: +beat.toFixed(1) }); $('source').textContent = `Test face: a still photo with ${Math.round(beat)} beats per minute painted on`; if (secs) await wait(1); } };
+  beat = c.rig.face?.bpm;
+  if (c.rig.check) { await wait(4); await check(c.rig.check); await alibi.shot(); }
   for (const s of c.rig.steps) {
     if (s.plant) paint(s.plant, s.ramp); // ramp: seconds the painted heart takes to get there
     if (s.codec) { $('codec').value = s.codec; await setCodec(); }

@@ -27,7 +27,7 @@ The test input is a still photo of the Mona Lisa with a pulse painted on her ski
 | Real pulse, VP9 | 95 | 91.9 to 99.3 | 90.7 to 96.9 | 0 to 93 |
 | Real pulse, VP8 | 95 | 89.8 to 97.0 | 45.5 to 83.0, no steady reading | 0 to 36 |
 
-One run, the last 15 seconds of readings in each stretch. The demo video ([docs/demo.mp4](docs/demo.mp4)) shows this run up to the VP8 step, which I left out of the cut. The raw readings are in [`results/demo-run.jsonl`](results/demo-run.jsonl), and `node results/table.js` recomputes the table from them. It also prints a row for the seconds right after the alibi was switched on, when neither end had a reading.
+One run, the last 15 seconds of each stretch. The erased row has only three far-end readings, because the SDK stopped partway through it. The demo video ([docs/demo.mp4](docs/demo.mp4)) shows this run up to the VP8 step, which I left out of the cut. The raw readings are in [`results/demo-run.jsonl`](results/demo-run.jsonl), and `node results/table.js` recomputes the table from them. It also prints a row for the seconds right after the alibi was switched on, when neither end had a reading.
 
 ![Both SmartSpectra readings over the VP9 part of the run](docs/run.png)
 
@@ -57,7 +57,7 @@ I don't know yet why the two tests disagree.
 | `earlier-run.jsonl` | An earlier build: painted 88, erase, alibi of 60 (far end read 59.4 to 60.5), then VP8 |
 | `vp8-alibi-run.jsonl` | Alibi of 60 on VP8. It did not hold: 71.5 to 87.4, confidence 58 or less |
 | `sway-run-1.jsonl`, `sway-run-2.jsonl` | The test face swaying. Neither end got a reading |
-| `no-pulse-photo.jsonl` | The photo with no pulse painted on, fed straight to one reader. It still returned 58.2 to 85.2 |
+| `no-pulse-photo.jsonl` | The photo with no pulse painted on, fed straight to one reader. It still returned 58.2 to 85.2, 14 of 18 with confidence of 50 or more. So a confident number alone proves little; check that it follows the pulse |
 
 ## Run it
 
@@ -74,12 +74,12 @@ npm start
 
 Put your key after `SMARTSPECTRA_API_KEY=` in `.env`. That file is ignored by git.
 
-The first screen starts you with an alibi of 64 already on, so the call never gets your real pulse first. Untick that box to start with your real one.
+The first screen starts you with an alibi of 64 already on, so the call never gets your real pulse first. Untick that box to start with your real one. The test face always starts uncovered.
 
 Then either:
 
-- press **Use the test face instead** to see it work with no camera, or
-- tick the consent box and press **Turn on my camera**. Sit still, facing the camera, with your chest in frame and steady light.
+- press **Use the test face instead** to see it work with no camera. It starts at 72. Press **Stay at my pulse right now**, then **Speed this heart up to 95**; the climb takes 40 seconds. Or
+- tick the consent box and press **Turn on my camera**. Sit still, facing the camera, with your chest in frame and steady light. **Check it on me, 4 min** then takes you through six steps (still, alibi on, squats, heart up, talking, moving your head) and shows what the call could read in each.
 
 Two things that cost me time:
 
@@ -101,6 +101,7 @@ npm run rig -- '{\"face\":{\"bpm\":88},\"steps\":[{\"mode\":\"raw\",\"s\":32},{\
 |---|---|
 | `src/reader.js` | One SmartSpectra session on one `MediaStream`. Both ends use it, so both are treated the same. Restarts itself when the SDK stops. |
 | `src/alibi.js` | The filter. Pure pixel maths, no dependencies. |
+| `src/check.js` | The four minute check: its six steps and the table at the end. |
 | `src/pixels.js` | Runs the filter in a worker, frame by frame. |
 | `src/you.js` | Camera, face box from the SDK's landmarks, call, chart, verdict. |
 | `src/them.js` | The far end of the call. |
@@ -119,7 +120,7 @@ The painted test pulse and the alibi come from the same few lines of code, with 
 - **The real pulse is not gone.** In my pixel tests about 7 to 10% of it stayed under the alibi. SmartSpectra reports the louder one. Someone who knows about this trick could look for the quieter one.
 - **Only the pulse is covered.** Breathing moves your shoulders, and Alibi leaves that alone.
 - **It is not a Zoom or Meet plug-in.** The call is between two windows on one computer. Feeding another app would need a virtual camera, and I have not tested that.
-- **No installer.** SmartSpectra's terms do not let me hand out the SDK inside a packaged app, so you build it from source with your own key.
+- **No installer.** As I read SmartSpectra's terms, I may not hand out the SDK inside a packaged app, so you build it from source with your own key.
 - **Turn it off for telehealth.** A clinician reading your pulse from video would read the wrong one.
 
 ## Consent, data and terms
@@ -127,7 +128,7 @@ The painted test pulse and the alibi come from the same few lines of code, with 
 - Nothing is measured until you tick the consent box and turn the camera on. Only you should be in frame, and you must be 18 or older.
 - Alibi asks SmartSpectra for pulse rate and, on your side only, face landmarks. The landmarks place the filter.
 - Video is processed on your computer. The SDK checks your API key online, and measurements may be sent to Presage under [their privacy policy](https://api.physiology.presagetech.com/privacypolicy). SDK telemetry is switched off in `src/reader.js`.
-- Alibi keeps 90 seconds of readings in memory for the chart and writes none of it to disk. Closing the window clears it.
+- Alibi keeps 90 seconds of readings in memory for the chart. Closing the window clears it. If you tick **Save the numbers from this session**, the readings (never the picture) also go to a file in `readings/`, which git ignores.
 - Do not point it at anyone who has not agreed. Do not use the readings to judge a person's health, honesty, or fitness for a job, a loan or a policy.
 - These terms are between you and this project, not Presage. The app comes as is, with no warranty from me or from Presage, and Presage is not liable for it. Do not use it for diagnosis or treatment, and do not reverse engineer the SDK inside it. Questions go to this repository's issues.
 
@@ -135,6 +136,6 @@ The painted test pulse and the alibi come from the same few lines of code, with 
 
 - Measurement: Presage SmartSpectra Node SDK, under Presage's own terms. It is a dependency and is not covered by this repository's licence.
 - Test face: *Mona Lisa*, Leonardo da Vinci. C2RMF photograph, retouched, from Wikimedia Commons, public domain. Cropped and extended here.
-- Changing the pulse in a face video is not a new idea. [PulseEdit](https://doi.org/10.1109/TIFS.2022.3142993) did it for recorded video. What I add is doing it live in a call and checking the far end with an independent reader.
+- Changing the pulse in a face video is not a new idea. [PulseEdit](https://doi.org/10.1109/TIFS.2022.3142993) did it for recorded video. What I add is doing it live in a call and checking the far end with a separate reader.
 
 Code: MIT, see [LICENSE](LICENSE).

@@ -14,12 +14,13 @@
   <ul>
     <li>Alibi measures <b>your pulse rate</b> and <b>where your face is</b>. Video is processed on this computer.</li>
     <li>Presage's SmartSpectra SDK does the measuring. It checks your API key online, and measurements may be sent to Presage.</li>
-    <li>Alibi keeps the last 90 seconds of readings in memory for the chart. It writes nothing to disk. Closing the window clears it.</li>
+    <li>Alibi keeps the last 90 seconds of readings in memory for the chart. It writes nothing to disk unless you tick the box below. Closing the window clears it.</li>
     <li>Only you should be in frame. Do not point this at someone who has not agreed.</li>
     <li>This is a privacy demo, not a medical device. Turn it off for a telehealth visit.</li>
   </ul>
   <label class="check"><input type="checkbox" id="agree"> I am 18 or older, the face in frame is mine, and I agree to this measurement.</label>
   <label class="check"><input type="checkbox" id="covered" checked> Start with an alibi of 64, so the call never gets my real pulse first.</label>
+  <label class="check"><input type="checkbox" id="save"> Save the numbers from this session to a file on this computer. Never the picture.</label>
   <div class="row">
     <button id="useCam" class="primary" disabled>Turn on my camera</button>
     <button id="useTest">Use the test face instead</button>
@@ -29,13 +30,17 @@
 </main>
 
 <main id="live" hidden>
-  <header><h1>Alibi</h1><span id="source"></span><label class="check small"><input type="checkbox" id="blur" checked> Blur faces on screen</label><button id="stop">Stop</button></header>
+  <header><h1>Alibi</h1><span id="source"></span><button id="climb" hidden>Speed this heart up to 95</button><button id="check" hidden>Check it on me, 4 min</button><label class="check small"><input type="checkbox" id="blur" checked> Blur faces on screen</label><button id="stop">Stop</button></header>
   <p id="verdict" role="status" aria-live="polite">Starting the call…</p>
   <section class="numbers">
     <div class="real"><h2>Your pulse</h2><output id="real">--</output><p id="realNote">Reading…</p></div>
     <div class="call"><h2>What the call can read</h2><output id="seen">--</output><p id="seenNote">Connecting…</p></div>
   </section>
   <canvas id="chart" role="img" aria-label="Your pulse and the pulse the call reads, last 90 seconds"></canvas>
+  <table id="results" hidden>
+    <caption>Last 15 seconds of each step</caption>
+    <thead><tr><th>Step</th><th>Your pulse</th><th>The call reads</th><th>Result</th></tr></thead><tbody></tbody>
+  </table>
   <section class="controls">
     <fieldset>
       <legend>Send the call</legend>

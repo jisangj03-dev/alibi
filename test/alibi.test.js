@@ -24,4 +24,12 @@ assert(erase.real < raw.real * 0.2 && erase.real > 0.02, 'erasing shrinks the pu
 assert(decoy.fake > 5 * decoy.real, 'the decoy should bury what is left of the real pulse');
 const still = new Uint8ClampedArray(W * H * 4).fill(120), copy = still.slice(); new Alibi({ mode: 'raw' }).process(still, W, H, 4, 0);
 assert.deepStrictEqual(still, copy, 'raw mode must not touch a pixel');
+
+// how the four-minute check words each result
+const { summary } = require('../src/check'), at = (v, c = 90) => [1, 2, 3].map(() => ({ v, c })), says = (you, call, mode, bpm) => summary(you, call, { mode, bpm }).says;
+assert.equal(says(at(70), at(71), 'raw'), 'The call reads your pulse');
+assert.equal(says(at(95), at(72), 'decoy', 72), 'The call reads the alibi, not you');
+assert.equal(says(at(95), at(94), 'decoy', 72), 'Your pulse got through');
+assert.equal(says(at(73), at(72), 'decoy', 72), 'Alibi and pulse are too close to tell');
+assert.equal(says(at(95), at(72, 30), 'decoy', 72), 'The call has no steady reading');
 console.log('ok');
