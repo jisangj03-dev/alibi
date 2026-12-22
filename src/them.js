@@ -15,7 +15,7 @@ alibi.onPeer(async (m) => {
     try {
       await read({
         key, stream,
-        onPulse: (v, c) => { last = performance.now(); $('n').textContent = Math.round(v); $('note').textContent = `beats per minute, confidence ${Math.round(c)} of 100`; alibi.toPeer({ t: 'pulse', v, c }); },
+        onPulse: (v, c) => { last = performance.now(); const ok = c >= 50; $('n').textContent = ok ? Math.round(v) : '--'; $('note').textContent = `${ok ? 'beats per minute' : 'No steady reading'}, confidence ${Math.round(c)} of 100`; alibi.toPeer({ t: 'pulse', v, c }); },
         onHint: (code, hint) => { if (code && performance.now() - last > 4000) { $('n').textContent = '--'; say(hint || 'No reading'); } },
         onError: say,
       });

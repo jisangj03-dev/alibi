@@ -7,32 +7,39 @@ It runs two SmartSpectra sessions side by side:
 - **You**: reads your real pulse from the camera, before the filter.
 - **Them**: a second window at the other end of a real WebRTC call on your computer. It gets only the compressed video, and reads whatever pulse survived.
 
-If the filter works, the two numbers disagree.
+The comparison is the point: the app tells you what the far end reads instead of assuming the filter worked.
+
+**No key or no Windows?** [Replay the recorded run in your browser](https://jisangj03-dev.github.io/alibi/replay.html), or [watch the 71 second video](https://jisangj03-dev.github.io/alibi/). The replay plays back logged readings. Nothing is measured on that page.
 
 Alibi is a privacy demo. It is not a medical device, and it does not diagnose, treat or monitor anything.
 
-![Alibi running on the test face: 88 before the filter, 60 at the far end of the call](docs/alibi.png)
+![Alibi running on the test face: 95 before the filter, 73 at the far end of the call](docs/alibi.png)
 
 ## What it measured
 
-The test input is a still photo of the Mona Lisa with a pulse of 88 beats per minute painted on her skin (0.8% colour change). A painting has no heart, so the right answer is known. Every number below is a live SmartSpectra reading from the call, on this synthetic input.
+The test input is a still photo of the Mona Lisa with a pulse painted on her skin (0.8% colour change). A painting has no heart, so the right answer is known. Every number below is a live SmartSpectra reading from the call, on this synthetic input.
 
-| What the call sends | You (before the filter) | Them (end of the call) | Their confidence |
-|---|---|---|---|
-| The painted 88, Alibi off, VP9 | 86.9 to 88.5 | 87.5 to 88.5 | 96 to 100 |
-| Pulse erased, VP9 | 87.2 to 88.7 | 87.1 to 88.9 | 84 to 97 |
-| Alibi set to 60, VP9 | 87.6 to 88.7 | **59.4 to 60.5** | 95 to 97 |
-| The painted 88, Alibi off, VP8 | 87.7 to 88.4 | 78.0 to 102.2, then settling at 88 | 2 to 95 |
+| What the call sends | Painted pulse | You (before the filter) | Them (end of the call) | Their confidence |
+|---|---|---|---|---|
+| Real pulse, VP9 | 72 | 71.3 to 72.6 | 70.3 to 73.5 | 29 to 53 |
+| Pulse erased, VP9 | 72 | 71.2 to 72.1 | 68.8 to 70.3 | 36 to 49 |
+| Alibi held at 72, VP9 | climbed to 95 | **93.3 to 96.2** | **71.5 to 72.7** | 93 to 98 |
+| Real pulse, VP9 | 95 | 91.9 to 99.3 | 90.7 to 96.9 | 0 to 93 |
+| Real pulse, VP8 | 95 | 89.8 to 97.0 | 45.5 to 83.0, no steady reading | 0 to 36 |
 
-One run, four steps, the last 15 seconds of readings in each. This is the run in the demo video ([docs/demo.mp4](docs/demo.mp4)). The raw readings are in [`results/demo-run.jsonl`](results/demo-run.jsonl), and `node results/table.js` recomputes the table from them.
+One run, the last 15 seconds of readings in each stretch. The demo video ([docs/demo.mp4](docs/demo.mp4)) shows this run up to the VP8 step, which I left out of the cut. The raw readings are in [`results/demo-run.jsonl`](results/demo-run.jsonl), and `node results/table.js` recomputes the table from them. It also prints a row for the seconds right after the alibi was switched on, when neither end had a reading.
 
-![Both SmartSpectra readings over the whole run](docs/run.png)
+![Both SmartSpectra readings over the VP9 part of the run](docs/run.png)
 
-Erasing removes about nine tenths of the colour signal and the reader still finds it. Painting a stronger pulse on top is what works.
+Erasing removes about nine tenths of the colour signal and the reader still finds the pulse. Painting a stronger pulse on top is what works.
 
-Switching the codec is not protection. After the switch to VP8 the far end jumped around for about 25 seconds, between about 78 and 134, and then settled at 87 to 89 with confidence of 77 to 95.
+The two gaps in the log are real. My laptop dropped below 25 frames a second with two readers running, the SDK stopped, and the app restarted it.
 
-That surprised me, because a separate pixel test had made VP8 look safe. With the same 0.8% pulse going in, this much came out of the call (green channel, no SDK involved, noise-free test image):
+### Don't trust the codec to hide it
+
+In this run the far end got no steady pulse from VP8 in the 45 seconds I gave it. In [an earlier run](results/earlier-run.jsonl) with a pulse of 88 it lost the pulse for about 17 seconds after the switch to VP8 (readings from 78 to 133), then settled at 87 to 89 with confidence of 77 to 95. So VP8 sometimes delays the reading, and sometimes the reading comes back.
+
+A separate pixel test had made VP8 look safe. With a 0.8% pulse going in, this much came out of the call (green channel, no SDK involved, noise-free test image):
 
 | Codec | Pulse left after the call |
 |---|---|
@@ -40,9 +47,17 @@ That surprised me, because a separate pixel test had made VP8 look safe. With th
 | VP8 | 0.001% |
 | VP8 with `contentHint = 'detail'` | 0.551% |
 
-I don't know yet why the full app let the pulse through VP8 when the pixel test did not. Don't count on a codec to hide it.
+I don't know yet why the two tests disagree.
 
-No key? [Replay the recorded run](https://jisangj03-dev.github.io/alibi/replay.html) in a browser. It plays back the logged readings; nothing is measured on that page.
+### All the logs
+
+| File in `results/` | What it is |
+|---|---|
+| `demo-run.jsonl` | The run above |
+| `earlier-run.jsonl` | An earlier build: painted 88, erase, alibi of 60 (far end read 59.4 to 60.5), then VP8 |
+| `vp8-alibi-run.jsonl` | Alibi of 60 on VP8. It did not hold: 71.5 to 87.4, confidence 58 or less |
+| `sway-run-1.jsonl`, `sway-run-2.jsonl` | The test face swaying. Neither end got a reading |
+| `no-pulse-photo.jsonl` | The photo with no pulse painted on, fed straight to one reader. It still returned 58.2 to 85.2 |
 
 ## Run it
 
@@ -58,6 +73,8 @@ npm start
 ```
 
 Put your key after `SMARTSPECTRA_API_KEY=` in `.env`. That file is ignored by git.
+
+The first screen starts you with an alibi of 64 already on, so the call never gets your real pulse first. Untick that box to start with your real one.
 
 Then either:
 
@@ -91,14 +108,18 @@ npm run rig -- '{\"face\":{\"bpm\":88},\"steps\":[{\"mode\":\"raw\",\"s\":32},{\
 
 For each frame the filter takes the face box from SmartSpectra's landmarks, splits it into an 8 by 10 grid, and pulls each cell's average colour back to its slow-moving mean. That is the erase step. The alibi step then multiplies skin by a small wave at your chosen rate, strongest in green. The alibi wave is about 0.8% of green, less in red and blue. I can't see it by eye.
 
+The painted test pulse and the alibi come from the same few lines of code, with the same shape and strength. That makes the test clean, and it also makes it easier than a real heart would be.
+
 ## Limits
 
 - **Tested on a synthetic face only, so far.** The table is the Mona Lisa, not a person.
-- **Shown on VP9 only.** In an earlier VP8 run the alibi did not give a steady 60 at the far end: readings ran from 71.5 to 87.4 with confidence under 60. The app uses VP9 by default.
+- **Shown on VP9 only.** In a VP8 run the alibi did not hold (see the logs above). The app uses VP9 by default.
+- **It needs a fast enough computer.** The SDK wants 25 frames a second or more. Below that it stops, the app restarts it, and you get a gap of several seconds or more with no reading.
 - **It needs a still head.** With the test face swaying, neither end got a reading, so I can't say whether the alibi holds while you move.
-- **The real pulse is not gone.** About 7 to 10% of it stays under the alibi. SmartSpectra reports the louder one. Someone who knows about this trick could look for the quieter one.
+- **The real pulse is not gone.** In my pixel tests about 7 to 10% of it stayed under the alibi. SmartSpectra reports the louder one. Someone who knows about this trick could look for the quieter one.
 - **Only the pulse is covered.** Breathing moves your shoulders, and Alibi leaves that alone.
 - **It is not a Zoom or Meet plug-in.** The call is between two windows on one computer. Feeding another app would need a virtual camera, and I have not tested that.
+- **No installer.** SmartSpectra's terms do not let me hand out the SDK inside a packaged app, so you build it from source with your own key.
 - **Turn it off for telehealth.** A clinician reading your pulse from video would read the wrong one.
 
 ## Consent, data and terms

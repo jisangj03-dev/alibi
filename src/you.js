@@ -6,7 +6,7 @@ const now = () => performance.now();
 
 const filter = { mode: 'raw', bpm: 64 }, pixels = new Worker('../dist/pixels.js'); // what the worker was told
 const real = [], seen = []; // {t, v, c}
-let cfg, pc, box = null, boxAt = 0, seenNote = 'Connecting…', realNote = 'Reading…', changedAt = -1e9, size = { w: W, h: H }, onStats;
+let cfg, pc, box = null, boxAt = 0, seenNote = 'Connecting…', realNote = 'Reading…', changedAt = -1e9, size = { w: W, h: H }, onStats, warned = { text: '', at: -1e9 };
 
 // ---- where the frames come from
 async function camera() {
@@ -72,7 +72,7 @@ async function start(source) {
   });
   alibi.call();
   if (cfg.rig?.probe) { pixels.postMessage({ t: 'probe' }); setInterval(() => pixels.postMessage({ t: 'box', box: cfg.rig.probe }), 200); return; }
-  await read({ key: cfg.key, stream: input, face: true, onFace: (p) => onFace(p, W / size.w, H / size.h), onPulse: (v, c) => push(real, v, c, 'you'), onHint: (code, h) => { realNote = code ? h || 'No reading' : 'Reading…'; hint('you', `${code} ${h}`); }, onError: (e) => { realNote = e; hint('you', e); } });
+  await read({ key: cfg.key, stream: input, face: true, onFace: (p) => onFace(p, W / size.w, H / size.h), onPulse: (v, c) => push(real, v, c, 'you'), onHint: (code, h) => { if (code) warned = { text: h, at: now() }; realNote = code ? h || 'No reading' : 'Reading…'; hint('you', `${code} ${h}`); }, onError: (e) => { realNote = e; hint('you', e); } });
 }
 const hint = (who, text) => { if (cfg.rig) alibi.log({ who, hint: text, t: +(now() / 1000).toFixed(1) }); };
 function push(list, v, c, who) { list.push({ t: now(), v, c }); while (list[0].t < now() - WINDOW * 1000) list.shift(); if (cfg.rig) alibi.log({ who, t: +(now() / 1000).toFixed(1), v: +v.toFixed(1), c: Math.round(c), mode: filter.mode, bpm: filter.bpm, box: box?.map(Math.round) }); }
@@ -84,10 +84,10 @@ function setMode(mode, bpm = filter.bpm) {
   document.querySelector(`[name=mode][value=${mode}]`).checked = true; $('bpm').value = bpm; $('bpmOut').textContent = bpm;
 }
 function verdict(r, s) {
-  if (!s || s.c < TRUST) return r ? 'Your pulse is readable here. Waiting for the other end.' : 'Hold still for a moment. The first reading takes a few seconds.';
+  if (!s || s.c < TRUST) return r ? 'The other end has no steady reading right now. That does not mean your pulse is hidden.' : 'Hold still for a moment. The first reading takes a few seconds.';
   const R = r && Math.round(r.v), S = Math.round(s.v);
   if (now() - changedAt < 14000) return 'Switching. The reader averages the last 12 seconds, so give it a moment.';
-  if (filter.mode === 'raw') return !r || Math.abs(r.v - s.v) < 4 ? `The call can read your pulse: ${S}.` : `Your heart is at ${R}. The call reads ${S}, so your pulse is not getting through.`;
+  if (filter.mode === 'raw') return !r || Math.abs(r.v - s.v) < 4 ? `The call can read your pulse: ${S}.` : `Your heart is at ${R} and the call reads ${S} for now. Do not count on that lasting.`;
   if (filter.mode === 'erase') return r && Math.abs(r.v - s.v) < 4 ? `Erasing did not work. The call still reads ${S}.` : `The call reads ${S}.`;
   if (Math.abs(s.v - filter.bpm) < 4) return r && Math.abs(r.v - s.v) >= 4 ? `Your heart is at ${R}. The call thinks it is ${S}.` : `The call reads your alibi: ${S}.`;
   return `The alibi is not holding. The call reads ${S}, not ${filter.bpm}.`;
@@ -95,8 +95,9 @@ function verdict(r, s) {
 function draw() {
   const r = fresh(real), s = fresh(seen);
   for (const [p, id, note] of [[r, 'real', realNote], [s, 'seen', seenNote]]) {
-    $(id).textContent = p ? Math.round(p.v) : '--';
-    $(id + 'Note').textContent = p ? `beats per minute, confidence ${Math.round(p.c)} of 100` : note;
+    const ok = p && p.c >= TRUST, sdk = id === 'real' && warned.text && now() - warned.at < 3000 ? ` SDK: ${warned.text}` : '';
+    $(id).textContent = ok ? Math.round(p.v) : '--';
+    $(id + 'Note').textContent = !p ? note : (ok ? `beats per minute, confidence ${Math.round(p.c)} of 100.` : `No steady reading, confidence ${Math.round(p.c)} of 100.`) + sdk;
   }
   const text = verdict(r, s); if ($('verdict').textContent !== text) $('verdict').textContent = text;
   const c = $('chart'), k = devicePixelRatio, w = c.width = c.clientWidth * k, h = c.height = c.clientHeight * k, g = c.getContext('2d');
@@ -112,8 +113,9 @@ const sendBlur = () => { pixels.postMessage({ t: 'preview', width: $('blur').che
 
 $('agree').onchange = () => { $('useCam').disabled = !$('agree').checked || !cfg?.key; };
 const go = (src) => start(src).catch((e) => { $('verdict').textContent = `Could not start: ${e.message}`; });
-$('useCam').onclick = () => go(camera());
-$('useTest').onclick = () => go(test());
+const begin = (src) => { if ($('covered').checked) setMode('decoy'); go(src); }; // covered from the first frame
+$('useCam').onclick = () => begin(camera());
+$('useTest').onclick = () => begin(test());
 $('stop').onclick = () => alibi.done();
 $('blur').onchange = sendBlur;
 $('codec').onchange = () => setCodec().catch((e) => { $('verdict').textContent = `Could not switch the codec: ${e.message}`; });
@@ -133,10 +135,14 @@ alibi.config().then(async (c) => {
   if (c.rig.codec) $('codec').value = c.rig.codec;
   go(test(c.rig.face));
   const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
+  let beat = c.rig.face?.bpm;
+  const paint = async (to, secs = 0) => { const from = beat; for (let i = 1; i <= Math.max(1, secs); i++) { beat = secs ? from + (to - from) * i / secs : to; pixels.postMessage({ t: 'plant', bpm: beat }); alibi.log({ t: +(now() / 1000).toFixed(1), planted: +beat.toFixed(1) }); $('source').textContent = `Test face: a still photo with ${Math.round(beat)} beats per minute painted on`; if (secs) await wait(1); } };
   for (const s of c.rig.steps) {
-    if (s.plant) pixels.postMessage({ t: 'plant', bpm: s.plant });
+    if (s.plant) paint(s.plant, s.ramp); // ramp: seconds the painted heart takes to get there
     if (s.codec) { $('codec').value = s.codec; await setCodec(); }
-    setMode(s.mode, s.bpm); await stats(); let b0 = 0, t0 = now(); const st = async () => { let o = {}; for (const r of (await pc?.getStats())?.values() || []) if (r.type === 'outbound-rtp') o = r; return o; };
+    if (s.hold) $('hold').click(); else if (s.mode) setMode(s.mode, s.bpm);
+    alibi.log({ t: +(now() / 1000).toFixed(1), epoch: Date.now(), filter: filter.mode, bpm: filter.bpm, codec: $('codec').value });
+    await stats(); let b0 = 0, t0 = now(); const st = async () => { let o = {}; for (const r of (await pc?.getStats())?.values() || []) if (r.type === 'outbound-rtp') o = r; return o; };
     b0 = (await st()).bytesSent || 0; await wait(s.s); const o = await st(), { frames, cost } = await stats();
     await alibi.shot?.(); alibi.log({ step: s, fps: +(frames / s.s).toFixed(1), msPerFrame: +(cost / frames).toFixed(1), kbps: Math.round((o.bytesSent - b0) * 8 / (now() - t0)), sent: `${o.frameWidth}x${o.frameHeight}`, qp: +(o.qpSum / o.framesEncoded).toFixed(1) });
   }

@@ -19,24 +19,26 @@ button[aria-pressed=true]{background:#1b1c1e;color:#f3f1ea}
 input[type=range]{flex:1;min-width:180px;accent-color:#0a6470}
 </style>
 <h1>Replay: one recorded run of Alibi</h1>
-<p>These are the SmartSpectra readings logged during the run in the demo video, played back at the speed they arrived. <b>Nothing is measured on this page and your camera is not used.</b> The face in that run was a still photo with a pulse of 88 painted on it.</p>
+<p>These are the SmartSpectra readings logged during the run in the demo video, played back at the speed they arrived. <b>Nothing is measured on this page and your camera is not used.</b> The face in that run was a still photo with a pulse painted on it: 72 at first, then climbing to 95.</p>
 <div class="pair">
   <div>Your side, before sending<div class="n real" id="you">–</div><span class="mute" id="youc"></span></div>
   <div>What the call receives<div class="n call" id="them">–</div><span class="mute" id="themc"></span></div>
 </div>
 <p id="say">Loading the log…</p>
 <canvas id="c" role="img" aria-label="Pulse readings over time at both ends of the call. The table in the README has the same numbers."></canvas>
-<div class="row"><button id="play">Play</button><input id="t" type="range" min="20" max="157.2" step="0.1" value="20" aria-label="Time in the run"><span id="clock" class="mute"></span></div>
+<div class="row"><button id="play">Play</button><input id="t" type="range" min="19" max="226" step="0.1" value="19" aria-label="Time in the run"><span id="clock" class="mute"></span></div>
 <div class="row" id="steps"></div>
 <p class="mute">Faint dots are readings the SDK gave less than 50 confidence. <a href="https://github.com/jisangj03-dev/alibi/blob/main/results/demo-run.jsonl">The raw log</a> · <a href="https://github.com/jisangj03-dev/alibi">Code and setup</a> · <a href="./">Demo video</a></p>
 <script>
 const $ = id => document.getElementById(id);
-const START = 20, END = 157.2;
+const START = 19, END = 226;
 const STEPS = [
-  [START, 38.7, 'Send the real pulse', 'Alibi is off. The call can read the pulse.'],
-  [38.7, 76.9, 'Try to erase it', 'Most of the colour signal is gone, and the call still reads 88.'],
-  [76.9, 122, 'Send an alibi of 60', 'A painted pulse of 60 covers the real one. The reader averages 12 seconds, so it takes a moment to move.'],
-  [122, END, 'Alibi off, VP8 codec', 'The far end jumps around for about 25 seconds, then settles on 88 anyway.'],
+  [START, 35.6, 'Send the real pulse', 'Alibi is off. The painted pulse is 72, and the call can read it.'],
+  [35.6, 70.9, 'Try to erase it', 'Most of the colour signal is gone. The far end is less sure, and it still reads about 70.'],
+  [70.9, 102, 'Stay at 72', 'The button "Stay at my pulse right now" sets the alibi to 72. The gap is real: the laptop fell below 25 frames a second, the SDK stopped, and the app restarted it.'],
+  [102, 151.2, 'Her heart speeds up', 'The painted pulse climbs to 95. The call keeps reading about 72.'],
+  [151.2, 184, 'Alibi off', 'Within about ten seconds the call reads her real pulse again.'],
+  [184, END, 'Alibi off, VP8 codec', 'After another restart, the far end found no steady pulse in the time left. In an earlier run it did, so do not rely on this.'],
 ];
 let R = [], now = START, playing = false, last = 0;
 const at = who => R.findLast(r => r.who === who && r.t <= now && now - r.t < 6);
@@ -46,7 +48,7 @@ function draw() {
     const r = at(who);
     $(who).textContent = r ? Math.round(r.v) : '–';
     $(who).style.opacity = r && r.c < 50 ? .35 : 1;
-    $(who + 'c').textContent = r ? `confidence ${Math.round(r.c)} of 100` : 'no reading yet';
+    $(who + 'c').textContent = r ? `confidence ${Math.round(r.c)} of 100` : 'no reading';
   }
   const i = STEPS.findIndex(s => now < s[1]), s = STEPS.at(i);
   $('say').textContent = s[3];
@@ -54,8 +56,8 @@ function draw() {
   $('t').value = now; $('clock').textContent = `${now.toFixed(0)} s`; $('play').textContent = playing ? 'Pause' : 'Play';
   const c = $('c'), d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
   c.width = w * d; c.height = h * d; g.scale(d, d); g.font = '13px system-ui';
-  const x = t => 34 + (t - START) / (END - START) * (w - 42), y = v => h - 8 - (v - 50) / 90 * (h - 20);
-  for (const v of [60, 88, 120]) { g.fillStyle = '#5f5c53'; g.fillText(v, 4, y(v) + 4); g.fillStyle = '#cfcabc'; g.fillRect(34, y(v), w - 42, 1); }
+  const x = t => 34 + (t - START) / (END - START) * (w - 42), y = v => h - 8 - (v - 42) / 62 * (h - 20);
+  for (const v of [50, 72, 95]) { g.fillStyle = '#5f5c53'; g.fillText(v, 4, y(v) + 4); g.fillStyle = '#cfcabc'; g.fillRect(34, y(v), w - 42, 1); }
   for (const q of STEPS.slice(1)) g.fillRect(x(q[0]), 0, 1, h);
   for (const r of R) if (r.t <= now) {
     g.globalAlpha = r.c < 50 ? .25 : 1; g.fillStyle = r.who === 'you' ? '#b8301c' : '#0a6470';
