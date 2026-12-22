@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alibi: replay of a recorded run</title>
+<style>
+body{margin:0 auto;padding:28px 20px 60px;max-width:860px;background:#f3f1ea;color:#1b1c1e;font:17px/1.5 system-ui,sans-serif}
+h1{font:400 34px/1.15 Georgia,serif;margin:0 0 8px}
+a{color:#0a6470}
+.pair{display:grid;grid-template-columns:1fr 1fr;border:1px solid #cfcabc;margin:20px 0 0}
+.pair>div{padding:14px 18px}.pair>div+div{border-left:1px solid #cfcabc}
+.n{font:400 clamp(56px,14vw,104px)/1 Georgia,serif;font-variant-numeric:tabular-nums}
+.real{color:#b8301c}.call{color:#0a6470}.mute{color:#5f5c53;font-size:15px}
+#say{min-height:3em;margin:14px 0 6px;font-size:20px}
+canvas{width:100%;height:230px;display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+button{font:inherit;padding:8px 14px;border:1px solid #1b1c1e;background:none;color:inherit;border-radius:3px;cursor:pointer}
+button[aria-pressed=true]{background:#1b1c1e;color:#f3f1ea}
+input[type=range]{flex:1;min-width:180px;accent-color:#0a6470}
+</style>
+<h1>Replay: one recorded run of Alibi</h1>
+<p>These are the SmartSpectra readings logged during the run in the demo video, played back at the speed they arrived. <b>Nothing is measured on this page and your camera is not used.</b> The face in that run was a still photo with a pulse of 88 painted on it.</p>
+<div class="pair">
+  <div>Your side, before sending<div class="n real" id="you">–</div><span class="mute" id="youc"></span></div>
+  <div>What the call receives<div class="n call" id="them">–</div><span class="mute" id="themc"></span></div>
+</div>
+<p id="say">Loading the log…</p>
+<canvas id="c" role="img" aria-label="Pulse readings over time at both ends of the call. The table in the README has the same numbers."></canvas>
+<div class="row"><button id="play">Play</button><input id="t" type="range" min="20" max="157.2" step="0.1" value="20" aria-label="Time in the run"><span id="clock" class="mute"></span></div>
+<div class="row" id="steps"></div>
+<p class="mute">Faint dots are readings the SDK gave less than 50 confidence. <a href="https://github.com/jisangj03-dev/alibi/blob/main/results/demo-run.jsonl">The raw log</a> · <a href="https://github.com/jisangj03-dev/alibi">Code and setup</a> · <a href="./">Demo video</a></p>
+<script>
+const $ = id => document.getElementById(id);
+const START = 20, END = 157.2;
+const STEPS = [
+  [START, 38.7, 'Send the real pulse', 'Alibi is off. The call can read the pulse.'],
+  [38.7, 76.9, 'Try to erase it', 'Most of the colour signal is gone, and the call still reads 88.'],
+  [76.9, 122, 'Send an alibi of 60', 'A painted pulse of 60 covers the real one. The reader averages 12 seconds, so it takes a moment to move.'],
+  [122, END, 'Alibi off, VP8 codec', 'The far end jumps around for about 25 seconds, then settles on 88 anyway.'],
+];
+let R = [], now = START, playing = false, last = 0;
+const at = who => R.findLast(r => r.who === who && r.t <= now && now - r.t < 6);
+
+function draw() {
+  for (const who of ['you', 'them']) {
+    const r = at(who);
+    $(who).textContent = r ? Math.round(r.v) : '–';
+    $(who).style.opacity = r && r.c < 50 ? .35 : 1;
+    $(who + 'c').textContent = r ? `confidence ${Math.round(r.c)} of 100` : 'no reading yet';
+  }
+  const i = STEPS.findIndex(s => now < s[1]), s = STEPS.at(i);
+  $('say').textContent = s[3];
+  [...$('steps').children].forEach((b, k) => b.setAttribute("aria-pressed", STEPS[k] === s));
+  $('t').value = now; $('clock').textContent = `${now.toFixed(0)} s`; $('play').textContent = playing ? 'Pause' : 'Play';
+  const c = $('c'), d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
+  c.width = w * d; c.height = h * d; g.scale(d, d); g.font = '13px system-ui';
+  const x = t => 34 + (t - START) / (END - START) * (w - 42), y = v => h - 8 - (v - 50) / 90 * (h - 20);
+  for (const v of [60, 88, 120]) { g.fillStyle = '#5f5c53'; g.fillText(v, 4, y(v) + 4); g.fillStyle = '#cfcabc'; g.fillRect(34, y(v), w - 42, 1); }
+  for (const q of STEPS.slice(1)) g.fillRect(x(q[0]), 0, 1, h);
+  for (const r of R) if (r.t <= now) {
+    g.globalAlpha = r.c < 50 ? .25 : 1; g.fillStyle = r.who === 'you' ? '#b8301c' : '#0a6470';
+    g.beginPath(); g.arc(x(r.t), y(r.v), 3, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1; g.fillStyle = '#1b1c1e'; g.fillRect(x(now), 0, 1, h);
+}
+function tick(ms) {
+  if (!playing) return;
+  now = Math.min(END, now + (ms - last) / 1000); last = ms;
+  if (now >= END) playing = false;
+  draw(); requestAnimationFrame(tick);
+}
+function play(on) { playing = on; last = performance.now(); if (on) { if (now >= END) now = START; requestAnimationFrame(tick); } draw(); }
+
+for (const s of STEPS) { const b = document.createElement('button'); b.textContent = s[2]; b.onclick = () => { now = s[0]; play(true); }; $('steps').append(b); }
+$('play').onclick = () => play(!playing);
+$('t').oninput = e => { now = +e.target.value; draw(); };
+onresize = draw;
+fetch('https://raw.githubusercontent.com/jisangj03-dev/alibi/main/results/demo-run.jsonl')
+  .then(r => { if (!r.ok) throw r.status; return r.text(); })
+  .then(s => { R = s.trim().split('\n').map(l => JSON.parse(l)).filter(r => 'v' in r); draw(); })
+  .catch(() => { $('say').textContent = 'The log could not be loaded. It is in the repository at results/demo-run.jsonl.'; });
+</script>
+</html>

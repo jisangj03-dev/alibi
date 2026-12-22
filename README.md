@@ -42,6 +42,8 @@ That surprised me, because a separate pixel test had made VP8 look safe. With th
 
 I don't know yet why the full app let the pulse through VP8 when the pixel test did not. Don't count on a codec to hide it.
 
+No key? [Replay the recorded run](https://jisangj03-dev.github.io/alibi/replay.html) in a browser. It plays back the logged readings; nothing is measured on that page.
+
 ## Run it
 
 You need Windows x64, Node 22.12 or newer (I used 24), and a free API key from the [Presage developer portal](https://physiology.presagetech.com/).
